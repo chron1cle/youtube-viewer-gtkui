@@ -1,0 +1,154 @@
+/* Styling for the card grid. libadwaita already themes everything else. */
+
+.ytv-grid {
+  padding: 18px;
+}
+
+.ytv-card {
+  padding: 0;
+  border-radius: 14px;
+  background-color: transparent;
+}
+
+.ytv-card:hover {
+  background-color: alpha(currentColor, 0.05);
+}
+
+.ytv-card:active {
+  background-color: alpha(currentColor, 0.09);
+}
+
+/* Clip the thumbnail to rounded corners. */
+.ytv-thumbwrap {
+  min-width: 300px;
+  min-height: 169px;
+  border-radius: 12px;
+  background-color: alpha(currentColor, 0.07);
+}
+
+.ytv-thumb {
+  border-radius: 12px;
+}
+
+.ytv-thumb-placeholder {
+  opacity: 0.3;
+}
+
+.ytv-badge {
+  background-color: rgba(0, 0, 0, 0.78);
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 0.78em;
+  font-weight: 700;
+}
+
+.ytv-card-title {
+  font-weight: 600;
+}
+
+.ytv-card-sub {
+  opacity: 0.72;
+  font-size: 0.86em;
+}
+
+.ytv-filterbar {
+  background-color: alpha(currentColor, 0.03);
+  border-bottom: 1px solid alpha(currentColor, 0.08);
+}
+
+/* The filter row must collapse instead of dictating the window's minimum
+   width: a tiled half-screen window (948px on 1080p) used to be clipped
+   because the row's fixed labels set a 759px floor for the whole app.
+   The dropdowns and toggles carry ellipsizing labels in code (GTK CSS has
+   no ellipsize property); these min-width resets let them actually shrink. */
+.ytv-filterbar dropdown,
+.ytv-filterbar dropdown > button,
+.ytv-filterbar dropdown > button > box,
+.ytv-filterbar togglebutton,
+.ytv-filterbar entry {
+  min-width: 0;
+}
+
+.ytv-comment {
+  padding: 10px 6px;
+  border-radius: 12px;
+}
+
+.ytv-comment:hover {
+  background-color: alpha(currentColor, 0.04);
+}
+
+.ytv-comment-author {
+  font-weight: 600;
+}
+
+/* Comment avatars are initials circles; the palette is fixed so the same
+   author always gets the same colour. */
+.ytv-avatar {
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 17px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.ytv-avatar-c0 { background-color: #e05d5d; }
+.ytv-avatar-c1 { background-color: #d98e32; }
+.ytv-avatar-c2 { background-color: #4a90d9; }
+.ytv-avatar-c3 { background-color: #3fa66b; }
+.ytv-avatar-c4 { background-color: #8b5fcf; }
+.ytv-avatar-c5 { background-color: #c7559b; }
+
+/* Channel avatar: the circle is baked into the pixels by the avatar
+   ThumbLoader (GTK4 CSS does not clip children to a border-radius). */
+.ytv-channel-avatar {
+  border-radius: 48px;
+}
+
+.ytv-related-card {
+  padding: 0;
+}
+
+.ytv-related-card label {
+  padding: 0 2px;
+}
+
+/* Embedded player: the video surface is always black behind the frame,
+   and the control bar stays compact under it. */
+.ytv-player {
+  background-color: black;
+}
+
+.ytv-player-area {
+  background-color: black;
+}
+
+/* The spinner chip that holds the video area while a stream resolves. */
+.ytv-player-loading {
+  background-color: alpha(black, 0.65);
+  border-radius: 16px;
+  padding: 18px 26px;
+  color: white;
+}
+
+.ytv-player-bar {
+  background-color: alpha(black, 0.85);
+}
+
+.ytv-player-bar button {
+  color: white;
+}
+
+.ytv-player-bar label {
+  color: white;
+}
+
+/* The details action row: libadwaita gives every FlowBoxChild a hover
+   background of its own, so hovering a button lit up the whole tile —
+   a block noticeably larger than the button. The tile is just a
+   wrapper here; the button is the interactive target. */
+.ytv-actions flowboxchild {
+  padding: 0;
+  background-color: transparent;
+}
