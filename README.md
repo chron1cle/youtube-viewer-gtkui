@@ -33,6 +33,18 @@ No browser tab, no tracking, and — unlike the original frontend — **no freez
 
 ## Setup
 
+The easy path is the installer — it checks the system dependencies, creates the
+virtualenv with the embedded-player extras, and puts a "YouTube Viewer" entry
+in your app launcher:
+
+```bash
+./install.sh              # install / update (idempotent)
+./install.sh --launcher   # re-point the launcher entry after moving the repo
+./install.sh --uninstall  # remove the launcher entry and icon
+```
+
+The manual steps it performs, if you prefer them:
+
 1. **API key.** Create a *YouTube Data API v3* key at the
    [Google Cloud console](https://console.cloud.google.com/apis/credentials)
    and save it as `~/.config/youtube-viewer/api.json`:
