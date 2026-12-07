@@ -615,6 +615,46 @@ def t_copy(waiter, done, fail):
     waiter.poll(lambda: "text" in got or "error" in got, read, fail, "the clipboard read")
 
 
+@suite.test("open from clipboard opens the link it finds", group="playback", timeout=60)
+def t_open_clipboard(waiter, done, fail):
+    win().present_page("home")
+    # Same write path the app itself uses in copy_text(): Gdk.Clipboard.set
+    # takes the text directly (PyGObject wraps it in a ContentProvider).
+    clip = win().get_display().get_clipboard()
+
+    def open_with(text):
+        clip.set(text)
+        win().lookup_action("open_clipboard").activate(None)
+
+    def junk():
+        # Unparseable clipboard: a toast, not a wrong turn.
+        open_with("just some text, no link")
+
+        def checked():
+            titles = toast_titles()
+            check(any("clipboard" in t.lower() for t in titles),
+                  f"junk clipboard did not toast (showing: {titles})")
+            url_case()
+
+        waiter.after(300, checked)
+
+    def url_case():
+        open_with(f"https://www.youtube.com/watch?v={VIDEO_ID}")
+
+        def opened():
+            page = win().pages["details"]
+            return (win().view_stack.get_visible_child_name() == "details"
+                    and (page._card or {}).get("id") == VIDEO_ID)
+
+        def finish():
+            win()._leave_details()
+            done(True, detail="URL opened as a video; junk text toasted")
+
+        waiter.poll(opened, finish, fail, "the details page for the clipboard URL")
+
+    junk()
+
+
 @suite.test("ctrl+b and ctrl+d act on the focused card", group="playback")
 def t_card_shortcuts(waiter, done, fail):
     from gi.repository import Gdk  # version already required by the app
@@ -2730,6 +2770,8 @@ def t_about(waiter, done, fail):
     def after():
         w = _find_window(Adw.AboutWindow, before)
         check(w is not None, "no about window appeared")
+        eq(int(w.get_license_type()), int(Gtk.License.MIT_X11),
+           "about window license type (this app is MIT, not the backend's GPL)")
 
         def snap():
             # One beat after present: the compositor only sees the window

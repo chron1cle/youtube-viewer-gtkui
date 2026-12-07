@@ -123,6 +123,41 @@ def t_config_roundtrip(waiter, done, fail):
     return _slow(waiter, done, fail, body)
 
 
+@suite.test("api.json: get, set, permissions", group="bridge")
+def t_api_roundtrip(waiter, done, fail):
+    def body():
+        def run(b):
+            import json
+
+            api_path = os.path.join(CONFIG_DIR, "api.json")
+            original = None
+            if os.path.exists(api_path):
+                original = json.load(open(api_path, encoding="utf-8"))
+
+            call(b, "api.get", {})  # must answer even when the file is absent
+            try:
+                call(b, "api.set", {"key": "  TESTKEY-abc ", "client_id": "cid",
+                                    "client_secret": ""})
+                got = call(b, "api.get", {})
+                eq(got.get("key"), "TESTKEY-abc", "api.set did not store the trimmed key")
+                eq(got.get("client_id"), "cid", "client_id not stored")
+                mode = os.stat(api_path).st_mode & 0o777
+                check(mode == 0o600, f"api.json is {oct(mode)}, expected 0600")
+            finally:
+                # Restore through api.set so the bridge's live backend
+                # object forgets the fake key, whatever comes next.
+                creds = original or {}
+                call(b, "api.set", {k: creds.get(k, "")
+                                    for k in ("key", "client_id", "client_secret")})
+                if original is None:
+                    os.remove(api_path)
+            return "api.json round-trip, 0600"
+
+        return _with_bridge(run)
+
+    return _slow(waiter, done, fail, body)
+
+
 @suite.test("config file stays valid Perl for the original app", group="config")
 def t_config_is_perl(waiter, done, fail):
     def body():

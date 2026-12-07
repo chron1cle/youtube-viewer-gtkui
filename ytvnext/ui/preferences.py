@@ -331,10 +331,74 @@ def _network_page(settings):
     return page
 
 
-def _advanced_page(settings):
+def _api_key_group(page, ctx):
+    group = _group(
+        page,
+        "API Key",
+        "YouTube Data API v3 credentials, stored in api.json next to the "
+        "config file and shared with the original frontend. Press Enter or "
+        "the check icon to save; the new key takes effect immediately.",
+    )
+
+    rows = {}
+    for name, title, secret in (
+        ("key", "API key", True),
+        ("client_id", "Client ID", False),
+        ("client_secret", "Client secret", True),
+    ):
+        # Adw.EntryRow has no password mode on this libadwaita; the
+        # dedicated PasswordEntryRow does the dots and the reveal toggle.
+        row = (Adw.PasswordEntryRow if secret else Adw.EntryRow)(title=title)
+        row.set_show_apply_button(True)
+        rows[name] = row
+        group.add(row)
+
+    status = Adw.ActionRow(title="Reading api.json…")
+    status.set_subtitle_selectable(True)
+    group.add(status)
+
+    def show(creds):
+        for name, row in rows.items():
+            row.set_text(creds.get(name) or "")
+        has_key = bool((creds.get("key") or "").strip())
+        status.set_title("API key is set" if has_key else "No API key set yet")
+        status.set_subtitle(creds.get("file") or "")
+
+    def load():
+        def ok(result):
+            show(result or {})
+
+        def failed(exc):
+            status.set_title(f"Could not read api.json: {exc}")
+
+        ctx.bridge.call_async("api.get", on_result=ok, on_error=failed)
+
+    def save(_row):
+        args = {name: row.get_text().strip() for name, row in rows.items()}
+
+        def ok(result):
+            show({**args, "file": (result or {}).get("file")})
+            ctx._window.toast("API key saved")
+
+        def failed(exc):
+            ctx._window.toast(f"Could not save the API key: {exc}", error=True)
+
+        ctx.bridge.call_async("api.set", on_result=ok, on_error=failed, **args)
+
+    for row in rows.values():
+        row.connect("apply", save)
+
+    load()
+    return group
+
+
+def _advanced_page(ctx):
+    settings = ctx.settings
     page = _page("Advanced", "applications-system-symbolic")
 
-    group = _group(page, "YouTube API")
+    _api_key_group(page, ctx)
+
+    group = _group(page, "Backend")
     _EntryRow(group, settings, "hl", "Language", hint="Language code, e.g. en_US.")
     _EntryRow(group, settings, "regionCode", "Region", hint="Two-letter region code, e.g. US.")
     _switch(group, settings, "ytdl", "Fall back to youtube-dl", "For videos the API cannot resolve")
@@ -374,7 +438,7 @@ class PreferencesWindow(Adw.PreferencesWindow):
             _appearance_page(ctx.settings, style_manager),
             _browse_page(ctx.settings),
             _network_page(ctx.settings),
-            _advanced_page(ctx.settings),
+            _advanced_page(ctx),
         ]
         for page in self.pages:
             self.add(page)

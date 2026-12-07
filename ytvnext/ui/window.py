@@ -16,6 +16,7 @@ from .cards import youtube_url  # noqa: F401 - re-exported for existing callers
 from .channel import ChannelPage
 from .details import DetailsPage
 from .. import downloader
+from ..parse_input import parse as parse_input
 from .playlist import PlaylistPage
 from .playlist import browsable as playlist_browsable
 from .pages import BrowsePage, LocalListPage, SearchPage, SubscriptionsPage  # noqa: E402
@@ -175,6 +176,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         menu = Gio.Menu()
         menu.append("Refresh", "win.refresh")
+        menu.append("_Open from Clipboard", "win.open_clipboard")
         menu.append("_Preferences", "app.preferences")
         menu.append("_Keyboard Shortcuts", "app.shortcuts")
         menu.append("_About YouTube Viewer", "app.about")
@@ -203,6 +205,10 @@ class MainWindow(Adw.ApplicationWindow):
         queue_remove = Gio.SimpleAction.new("queue_remove", GLib.VariantType.new("i"))
         queue_remove.connect("activate", lambda _a, p: self._queue_remove(p.get_int32()))
         self.add_action(queue_remove)
+
+        open_clip = Gio.SimpleAction.new("open_clipboard", None)
+        open_clip.connect("activate", lambda *_: self._open_from_clipboard())
+        self.add_action(open_clip)
 
         controller = Gtk.EventControllerKey.new()
         controller.connect(
@@ -560,6 +566,10 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_key(self, key, state):
         ctrl = bool(state & Gdk.ModifierType.CONTROL_MASK)
         alt = bool(state & Gdk.ModifierType.ALT_MASK)
+        shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
+        if ctrl and shift and key in (Gdk.KEY_v, ord("V")):
+            self._open_from_clipboard()
+            return True
         if ctrl and key in (Gdk.KEY_f, ord("F")):
             self.present_page("search", focus=True)
             return True
@@ -1124,6 +1134,27 @@ class MainWindow(Adw.ApplicationWindow):
         self._queue.clear()
         self._update_queue_button()
         self.toast(f"Cleared {n} queued video{'s' if n != 1 else ''}")
+
+    def _open_from_clipboard(self):
+        """Open the YouTube link or ID on the clipboard, if there is one.
+
+        Same recognition as the search box (parse_input), so a watch URL,
+        a shorts link, a playlist, a channel, an @handle or a bare ID all
+        work; anything else gets a toast instead of a wrong turn.
+        """
+
+        def on_text(clipboard, result):
+            try:
+                text = clipboard.read_text_finish(result)
+            except GLib.Error:
+                text = None
+            parsed = parse_input(text or "")
+            if parsed is None:
+                self.toast("No YouTube link in the clipboard", error=True)
+                return
+            self.open_parsed(*parsed)
+
+        self.get_clipboard().read_text_async(None, on_text)
 
     def open_parsed(self, kind: str, target: str):
         """Open a pasted URL/ID: video, channel, playlist, or @handle."""

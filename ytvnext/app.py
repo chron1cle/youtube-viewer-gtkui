@@ -162,16 +162,17 @@ class Application(Adw.Application):
         def build():
             about = Adw.AboutWindow()
             about.set_application_name("YouTube Viewer")
-            about.set_application_icon("multimedia-player-symbolic")
+            about.set_application_icon("youtube-viewer-gtkui")
             about.set_version("next")
-            about.set_developer_name("Trizen and contributors")
+            about.set_developer_name("chron1cle")
+            about.set_developers(["Trizen, for the youtube-viewer Perl backend"])
             about.set_comments(
                 "A modern front end for youtube-viewer. Browsing runs on this toolkit; "
                 "all YouTube access still goes through the original Perl backend."
             )
-            about.set_website("https://github.com/trizen/youtube-viewer")
-            about.set_issue_url("https://github.com/trizen/youtube-viewer/issues")
-            about.set_license_type(Gtk.License.GPL_3_0)
+            about.set_website("https://github.com/chron1cle/youtube-viewer-gtkui")
+            about.set_issue_url("https://github.com/chron1cle/youtube-viewer-gtkui/issues")
+            about.set_license_type(Gtk.License.MIT_X11)
             return about
 
         self._present_or_build(Adw.AboutWindow, build)

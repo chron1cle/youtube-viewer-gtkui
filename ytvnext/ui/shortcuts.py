@@ -37,6 +37,7 @@ SHORTCUTS = [
             ("<ctrl>n", "Subscriptions"),
             ("<ctrl>w", "Watch history"),
             ("<ctrl>u", "Manage saved channels"),
+            ("<ctrl><shift>v", "Open the YouTube link on the clipboard"),
         ],
     ),
     (

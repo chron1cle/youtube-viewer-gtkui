@@ -607,6 +607,53 @@ my %METHODS = (
         return { ok => \1 };
     },
 
+    # ---- API credentials ---------------------------------------------------
+    # api.json holds the YouTube Data API key (and optional OAuth pair).
+    # It is a separate file from the conf, shared with the original frontend.
+    # Writing it rebuilds the backend object so a new key takes effect
+    # without restarting the app.
+
+    'api.get' => sub {
+        require JSON::PP;
+        my %creds;
+        if (-f $api_file) {
+            open my $fh, '<', $api_file or die "api.json: $!\n";
+            my $raw = do { local $/; <$fh> };
+            close $fh;
+            my $parsed = eval { JSON::PP->new->utf8->decode($raw) };
+            %creds = %{ $parsed // {} } if ref $parsed eq 'HASH';
+        }
+        return {
+            file          => $api_file,
+            key           => $creds{key}           // '',
+            client_id     => $creds{client_id}     // '',
+            client_secret => $creds{client_secret} // '',
+        };
+    },
+
+    'api.set' => sub {
+        my ($args) = @_;
+        require JSON::PP;
+
+        my %creds;
+        for my $field (qw(key client_id client_secret)) {
+            my $value = $args->{$field} // '';
+            $value =~ s/\A\s+|\s+\z//g;
+            $creds{$field} = $value;
+        }
+
+        # Write atomically and keep the file private: it holds a secret.
+        my $tmp = "$api_file.tmp";
+        open my $fh, '>', $tmp or die "api.json: $!\n";
+        print {$fh} JSON::PP->new->canonical->utf8->encode(\%creds);
+        close $fh or die "api.json: $!\n";
+        chmod 0600, $tmp;
+        rename $tmp, $api_file or die "api.json: $!\n";
+
+        $yv_obj = make_yv();    # pick up the new key right away
+        return { file => $api_file, key_set => ($creds{key} ne '') ? \1 : \0 };
+    },
+
     # ---- browsing --------------------------------------------------------
 
     search => sub {
