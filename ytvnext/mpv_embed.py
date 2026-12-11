@@ -191,7 +191,13 @@ class MpvEmbed:
         buf = ffi.new("int *")
         self._gl.glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, buf)
         fbo = ffi.new("mpv_opengl_fbo *")
-        fbo.fbo, fbo.w, fbo.h, fbo.internal_format = buf[0], area.get_width(), area.get_height(), 0
+        # The GLArea framebuffer is device pixels (allocation x scale
+        # factor); mpv must be told that size or on a scaled display
+        # (e.g. 2x on a Retina MacBook) it draws into the bottom-left
+        # quarter at logical size and the video never spans the area.
+        scale = area.get_scale_factor()
+        fbo.fbo, fbo.internal_format = buf[0], 0
+        fbo.w, fbo.h = area.get_width() * scale, area.get_height() * scale
         flip = ffi.new("int *", 1)
         params = ffi.new("mpv_render_param[3]", [
             {"type": OPENGL_FBO, "data": fbo},

@@ -92,6 +92,19 @@ class BrowsePage(Gtk.Box):
         self._token = None
         self._loaded = False
         self._in_flight = False
+        # Generation of the latest fetch request. A refresh that lands while
+        # a fetch is in flight must not be dropped (the in-flight reply is
+        # stale by definition then -- it started before whatever changed),
+        # so refresh bumps the generation, the stale reply is discarded when
+        # it arrives, and a fresh fetch takes its place. Without this, an
+        # import finishing during the page's first load left the pre-import
+        # feed on screen until the app restarted.
+        self._gen = 0
+        self._refresh_pending = False
+        # Set by refresh() overrides that must bypass the backend cache
+        # (subscriptions after the channel list changed); consumed by the
+        # next fetch.
+        self._force_next = False
 
         self.grid = ResultsGrid(ctx.loader)
         # ctx is the Application; the play/menu actions live on its window,
@@ -106,7 +119,13 @@ class BrowsePage(Gtk.Box):
     def refresh(self, *_):
         self._token = None
         self._loaded = False
+        self._gen += 1
         self.grid.clear()
+        if self._in_flight:
+            # The reply still on its way predates this refresh; drop it on
+            # arrival and fetch again instead of showing its results.
+            self._refresh_pending = True
+            return
         self._fetch()
 
     def _fetch(self, token=None):
@@ -119,13 +138,35 @@ class BrowsePage(Gtk.Box):
         args = dict(self.base_args)
         if token:
             args["page_token"] = token
+        if self._force_next:
+            args["force"] = 1
+            self._force_next = False
 
+        gen = self._gen
         self.ctx.bridge.call_async(
             self.method,
-            on_result=self._on_results,
-            on_error=self._on_error,
+            on_result=lambda result, g=gen: self._dispatch_results(g, result),
+            on_error=lambda exc, g=gen: self._dispatch_error(g, exc),
             **args,
         )
+
+    def _dispatch_results(self, gen, result):
+        if gen != self._gen:
+            self._in_flight = False
+            if self._refresh_pending:
+                self._refresh_pending = False
+                self._fetch()
+            return
+        self._on_results(result)
+
+    def _dispatch_error(self, gen, exc):
+        if gen != self._gen:
+            self._in_flight = False
+            if self._refresh_pending:
+                self._refresh_pending = False
+                self._fetch()
+            return
+        self._on_error(exc)
 
     def _on_results(self, result):
         self._in_flight = False
@@ -165,6 +206,7 @@ class SearchPage(Gtk.Box):
         # `recent_history` keywords, newest first, re-runnable.
         self._recent: list[str] = []
         self.recent_button = Gtk.MenuButton()
+        self.recent_button.add_css_class("flat")
         self.recent_button.set_icon_name("document-open-recent-symbolic")
         self.recent_button.set_tooltip_text("Recent searches")
         self.recent_button.set_sensitive(False)
@@ -250,6 +292,7 @@ class SearchPage(Gtk.Box):
         bar.append(self.more_filters)
 
         self.grid = ResultsGrid(ctx.loader)
+        self.grid.filter_shorts = True
         self.grid.connect("play", lambda _w, card: ctx._window.play_card(card))
         self.grid.connect("menu", lambda _w, name, card, param: ctx._window.card_menu(name, card, param))
         self.grid.connect("load-more", lambda *_: self._fetch(self._token))
@@ -560,6 +603,8 @@ class SubscriptionsPage(BrowsePage):
         manage.connect("clicked", lambda *_: self._manage_channels())
         bar.append(manage)
 
+        self.grid.filter_shorts = True
+
         # The API wants OAuth for your own subscriptions; a logged-in browser
         # already has the answer. See ytvnext/import_subs.py.
         self._import_btn = Gtk.Button(label="Import from Browser")
@@ -572,6 +617,16 @@ class SubscriptionsPage(BrowsePage):
 
         bar.append(Gtk.Box())  # push the buttons left
         self.prepend(bar)
+
+    def refresh(self, *_):
+        # Every subscription refresh bypasses the backend feed cache: this
+        # page is where channels get added, removed and imported (the import
+        # rewrites youtube_users.txt in this process, outside the bridge),
+        # and a cached feed rebuild that started before such a change can
+        # otherwise be served back as current. The rebuild is cheap when
+        # nothing changed -- uploads come from subscriptions.dat.
+        self._force_next = True
+        super().refresh()
 
     def _toast(self, message, error=False):
         win = getattr(self.ctx, "_window", None)

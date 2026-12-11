@@ -557,6 +557,41 @@ def t_import_ui(waiter, done, fail):
     done(True)
 
 
+@suite.test("subscriptions refresh bypasses the feed cache", group="import")
+def t_subs_force_refresh(waiter, done, fail):
+    pages = open(os.path.join(SRC, "ui", "pages.py"), encoding="utf-8").read()
+    bridge = open(BRIDGE, encoding="utf-8").read()
+    check("_force_next" in pages and '"force"' in pages.replace("'", '"'),
+          "subscription refresh does not ask the bridge to bypass its cache")
+    check("$args->{force}" in bridge, "the bridge feed cache cannot be forced")
+    check("_dispatch_results" in pages,
+          "a refresh during an in-flight fetch is not generation-guarded")
+    done(True, detail="imported channels show without restarting the app")
+
+
+@suite.test("the embedded player sizes its framebuffer by the scale factor", group="player")
+def t_embed_scale(waiter, done, fail):
+    text = open(os.path.join(SRC, "mpv_embed.py"), encoding="utf-8").read()
+    check("get_scale_factor()" in text,
+          "mpv is told the logical size, so on a 2x display the video "
+          "would only fill a quarter of the viewer")
+    done(True)
+
+
+@suite.test("hide Shorts is wired from preference to grid", group="browse")
+def t_hide_shorts(waiter, done, fail):
+    settings = open(os.path.join(SRC, "settings.py"), encoding="utf-8").read()
+    prefs = open(os.path.join(SRC, "ui", "preferences.py"), encoding="utf-8").read()
+    results = open(os.path.join(SRC, "ui", "results.py"), encoding="utf-8").read()
+    pages = open(os.path.join(SRC, "ui", "pages.py"), encoding="utf-8").read()
+    check('"hide_shorts"' in settings, "no hide_shorts default")
+    check('"hide_shorts"' in prefs, "no preference switch for hiding Shorts")
+    check("filter_shorts" in results, "the grid cannot filter Shorts")
+    check(pages.count("grid.filter_shorts = True") >= 2,
+          "search and subscriptions grids do not opt in to the Shorts filter")
+    done(True)
+
+
 if __name__ == "__main__":
     from harness import Runner
 

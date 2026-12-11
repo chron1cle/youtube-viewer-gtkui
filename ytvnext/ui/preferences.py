@@ -284,6 +284,13 @@ def _browse_page(settings):
         10,
         "Seconds; 0 keeps everything",
     )
+    _switch(
+        group,
+        settings,
+        "hide_shorts",
+        "Hide Shorts",
+        "Exclude YouTube Shorts (a minute or less) from search and subscription results",
+    )
 
     group = _group(page, "History")
     _switch(group, settings, "watch_history", "Remember watched videos",

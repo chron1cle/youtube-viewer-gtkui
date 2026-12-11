@@ -1007,7 +1007,14 @@ my %METHODS = (
 
         # Same 10-minute cache rule as the original app: while the ID file
         # is fresh and newer than the subscription list, serve it as-is.
-        if (   $t0 != $d0
+        # `force` bypasses it outright: the frontend asks for that after the
+        # subscription list changed under us (a browser import merges into
+        # youtube_users.txt outside this process), where the mtime rule can
+        # be fooled by a rebuild that started before the merge but wrote the
+        # ID file after it -- leaving a cache file newer than the list it
+        # no longer matches, served until the app restarts.
+        if (   not $args->{force}
+            and $t0 != $d0
             and (time - $t0 <= 600)
             and (-f $local_subscription_videos_file)
             and (-M $local_subscription_videos_file) < (-M $youtube_users_file)) {

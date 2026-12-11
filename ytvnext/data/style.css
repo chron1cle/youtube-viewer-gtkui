@@ -52,10 +52,10 @@
   font-size: 0.86em;
 }
 
-.ytv-filterbar {
-  background-color: alpha(currentColor, 0.03);
-  border-bottom: 1px solid alpha(currentColor, 0.08);
-}
+/* No band of its own: tinting the bar and ruling a line under it left every
+   control sitting in a bordered box on a differently-shaded strip, which
+   read as clutter around the elements rather than as a toolbar. The
+   controls keep libadwaita's own styling against the page background. */
 
 /* The filter row must collapse instead of dictating the window's minimum
    width: a tiled half-screen window (948px on 1080p) used to be clipped

@@ -821,6 +821,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._apply_saved_geometry()
 
         ResultsGrid.min_seconds = self.ctx.settings.get_int("video_min_seconds", 0)
+        ResultsGrid.hide_shorts = self.ctx.settings.get_bool("hide_shorts")
 
         VideoCard.show_thumbs = self.ctx.settings.get_bool("show_thumbs")
         VideoCard.tooltips = self.ctx.settings.get_bool("tooltips")

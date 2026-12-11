@@ -21,6 +21,13 @@ class ResultsGrid(Gtk.Box):
     # video_min_seconds, applied where it displays results). 0 = off.
     min_seconds = 0
 
+    # The hide_shorts preference, shared by every grid; a grid opts in with
+    # its own filter_shorts flag (search and subscriptions only).
+    hide_shorts = False
+    # Seconds at or below which a video counts as a Short. The Data API has
+    # no Shorts flag; a minute is the classic Shorts cutoff.
+    SHORTS_MAX_SECONDS = 60
+
     __gsignals__ = {
         "play": (GObject.SignalFlags.RUN_FIRST, None, (GObject.TYPE_PYOBJECT,)),
         "menu": (GObject.SignalFlags.RUN_FIRST, None, (str, GObject.TYPE_PYOBJECT, str)),
@@ -30,6 +37,9 @@ class ResultsGrid(Gtk.Box):
     def __init__(self, loader):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
 
+        # Opt-in per grid: the search and subscriptions pages set this;
+        # trending, channels and playlists keep showing everything.
+        self.filter_shorts = False
         self._loader = loader
         self._cards: list[dict] = []
         VideoCard.loader = loader  # shared, so cards can refetch art on a prefs flip
@@ -162,6 +172,18 @@ class ResultsGrid(Gtk.Box):
                 for c in cards
                 if c.get("kind", "video") != "video"
                 or self._duration_seconds(c) > ResultsGrid.min_seconds
+            ]
+            if not cards:
+                return
+
+        if self.filter_shorts and ResultsGrid.hide_shorts:
+            # Unknown durations (0) are kept: hiding those would swallow
+            # whichever results the backend could not enrich.
+            cards = [
+                c
+                for c in cards
+                if c.get("kind", "video") != "video"
+                or not 0 < self._duration_seconds(c) <= ResultsGrid.SHORTS_MAX_SECONDS
             ]
             if not cards:
                 return

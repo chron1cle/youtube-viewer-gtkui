@@ -29,6 +29,7 @@ DEFAULTS = {
     "auto_captions": 0,
     "thumbnail_type": "medium",
     "video_min_seconds": 0,
+    "hide_shorts": 0,
     "watch_history": 1,
     "watch_history_color": "blue",
     "save_titles_to_history": 0,
