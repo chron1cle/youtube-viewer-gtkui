@@ -578,6 +578,17 @@ def t_embed_scale(waiter, done, fail):
     done(True)
 
 
+@suite.test("stream URLs resolve with one yt-dlp run, not two", group="player")
+def t_stream_url_fast(waiter, done, fail):
+    bridge = open(BRIDGE, encoding="utf-8").read()
+    check("sub streaming_urls_fast" in bridge, "no fast stream resolution in the bridge")
+    check("'--all-formats'" not in bridge,
+          "the slow --all-formats yt-dlp invocation is back (17s x2 per play)")
+    check("get_streaming_urls($video_id)" in bridge,
+          "the upstream fallback path is gone -- odd videos would have no fallback")
+    done(True, detail="one plain yt-dlp run (~6s) replaces the double --all-formats spawn")
+
+
 @suite.test("hide Shorts is wired from preference to grid", group="browse")
 def t_hide_shorts(waiter, done, fail):
     settings = open(os.path.join(SRC, "settings.py"), encoding="utf-8").read()

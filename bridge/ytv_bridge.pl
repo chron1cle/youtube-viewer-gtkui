@@ -441,6 +441,111 @@ sub resolve_video_cards {
     return \@cards;
 }
 
+# Streaming URLs with one yt-dlp run instead of upstream's two.
+#
+# WWW::YoutubeViewer::get_streaming_urls always re-extracts through yt-dlp
+# (its guard starts with a literal `1 or ...`) and discards the URLs it
+# already had, then spawns yt-dlp a second time for captions when the first
+# pass found none. Worse, both runs use `--all-formats
+# --dump-single-json`, measured here at 17s apiece -- so every play sat on
+# the loading chip for 10-35s. The Innertube URLs it discards cannot be
+# used as a shortcut either: they are client-bound and googlevideo
+# answers mpv with a 403 (verified for the ANDROID and IOS clients here).
+#
+# One plain `--dump-single-json` run (about 6s for the same videos)
+# provides both the playable URLs and the caption tracks, converted the
+# same way upstream converts them. Anything it cannot handle falls
+# through to the full upstream routine and its fallbacks.
+sub streaming_urls_fast {
+    my ($video_id) = @_;
+
+    if ($yv_obj->get_ytdl and $yv_obj->_ytdl_is_available) {
+
+        my @ytdl_cmd = ($yv_obj->get_ytdl_cmd(), '--dump-single-json', '--no-playlist');
+
+        my $cookie_file = $yv_obj->get_cookie_file;
+        if (defined($cookie_file) and -f $cookie_file) {
+            push @ytdl_cmd, '--cookies', quotemeta($cookie_file);
+        }
+
+        my $json = $yv_obj->proxy_stdout(@ytdl_cmd, quotemeta("https://www.youtube.com/watch?v=" . $video_id));
+        my $ref  = $yv_obj->parse_json_string($json // '');
+
+        if (ref($ref) eq 'HASH' and ref($ref->{formats}) eq 'ARRAY' and @{$ref->{formats}}) {
+
+            # Same conversion as WWW::YoutubeViewer::_extract_from_ytdl.
+            my @urls;
+            foreach my $format (@{$ref->{formats}}) {
+                next if not exists($format->{format_id}) or not exists($format->{url});
+
+                my $id = $format->{format_id};
+                if ($id =~ /(^[0-9]+)-[0-9]/) {
+                    $id = $1;
+                    ($format->{format_note} // '') =~ /\boriginal\b/i or next;
+                }
+
+                push @urls,
+                  {
+                    itag => $id,
+                    url  => $format->{url},
+                    type => ((($format->{format} // '') =~ /audio only/i) ? 'audio/' : 'video/') . $format->{ext},
+                  };
+            }
+
+            if (@urls) {
+
+                # Same caption derivation as _fallback_extract_captions,
+                # from the JSON already in hand instead of a second spawn.
+                my @captions;
+                my $has_subtitles = 0;
+                foreach my $key (qw(subtitles automatic_captions)) {
+                    my $ccaps = $ref->{$key} // next;
+                    ref($ccaps) eq 'HASH' or next;
+
+                    foreach my $lang_code (sort keys %$ccaps) {
+                        my ($caption_info) = grep { ($_->{ext} // '') eq 'srv1' } @{$ccaps->{$lang_code}};
+                        if (defined($caption_info) and ref($caption_info) eq 'HASH' and defined($caption_info->{url})) {
+                            push @captions,
+                              {
+                                kind         => ($key eq 'automatic_captions' ? 'asr' : ''),
+                                languageCode => $lang_code,
+                                baseUrl      => $caption_info->{url},
+                              };
+                            $has_subtitles = 1 if $key eq 'subtitles';
+                        }
+                    }
+                    last if $has_subtitles;
+                }
+                push @captions, $yv_obj->_make_translated_captions(\@captions) if $has_subtitles;
+
+                # Caption parity with the old flow: GetCaption exact-matches
+                # language codes, and the player response's own tracks are
+                # the ones it was written against (yt-dlp's may only carry
+                # regional codes like en-GB plus tlang copies whose timedtext
+                # requests fail). One Innertube call buys them back; the
+                # yt-dlp-derived list remains as fallback.
+                my %info   = $yv_obj->_get_video_info($video_id);
+                my $player = defined($info{player_response}) ? $yv_obj->parse_json_string($info{player_response}) : {};
+                my $tracks = $player->{captions}{playerCaptionsTracklistRenderer}{captionTracks};
+                if (ref($tracks) eq 'ARRAY' and @$tracks) {
+                    my @human = grep { ($_->{kind} // '') ne 'asr' } @$tracks;
+                    my @from_player = (@human, @$tracks);
+                    foreach my $caption (@from_player) {
+                        $caption->{baseUrl} =~ s{\bfmt=srv[0-9]\b}{fmt=srv1}g
+                          if defined($caption->{baseUrl});
+                    }
+                    push @from_player, $yv_obj->_make_translated_captions(\@from_player);
+                    @captions = @from_player if @from_player;
+                }
+
+                return (\@urls, \@captions, { title => ($ref->{title} // '') });
+            }
+        }
+    }
+
+    return $yv_obj->get_streaming_urls($video_id);
+}
+
 sub comment_from_entry {
     my ($entry) = @_;
     return undef if ref $entry ne 'HASH';
@@ -1130,7 +1235,7 @@ my %METHODS = (
         my ($args) = @_;
         my $video_id = $args->{video_id} or die "no video_id\n";
 
-        my ($urls, $captions, $info) = $yv_obj->get_streaming_urls($video_id);
+        my ($urls, $captions, $info) = streaming_urls_fast($video_id);
         die "no streaming urls for $video_id\n" if not defined $urls;
 
         require WWW::YoutubeViewer::Itags;
